@@ -6,17 +6,18 @@ The `CI` workflow runs tests and a frontend build for pull requests. A push to `
 
 Create a dedicated static website for Kandle, preferably on its own subdomain. Use the site's actual host-side directory from 1Panel as `DEPLOY_ROOT`, for example `/srv/www/kandle`. Do not reuse another website's document root.
 
-Create `DEPLOY_ROOT/releases` and configure the website document root as `DEPLOY_ROOT/current`. The `current` path is created by the first deployment. The SSH account needs permission to create release directories and replace that symlink. If OpenResty runs in a container, the path configured as the document root must also be visible inside the container through its bind mount.
+Configure the website document root as the existing OpenResty path with `/current` appended. For example, set `DEPLOY_ROOT` to `/opt/1panel/www/sites/charts.example.com/index` on the host and use `root /www/sites/charts.example.com/index/current;` if OpenResty sees the files under `/www`. The deploy script creates `releases/` and `current` inside the existing site directory. It uses a relative symlink so it works under both mount paths. The SSH account needs write access to that site directory, and OpenResty needs read and traversal access.
 
 Configure DNS and HTTPS for the site before enabling the first deployment. The site is built for the origin root, so use a dedicated hostname such as `https://charts.example.com` rather than a subdirectory URL.
 
 ## GitHub production environment
 
-In the repository, create **Settings → Environments → production** and add these environment variables:
+Set `DEPLOY_ENABLED` to `true` as a repository variable under **Settings → Secrets and variables → Actions → Variables** when production is ready. The workflow checks this value before the job starts and loads the environment variables after the job has been selected.
+
+Create **Settings → Environments → production** and add these environment variables:
 
 | Variable | Value |
 | --- | --- |
-| `DEPLOY_ENABLED` | Set to `true` after all deployment settings below are ready |
 | `SSH_HOST` | Server DNS name or IPv4 address |
 | `SSH_PORT` | SSH port, usually `22` |
 | `SSH_USER` | Dedicated deployment account |

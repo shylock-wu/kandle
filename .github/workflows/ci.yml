@@ -23,6 +23,7 @@ jobs:
       - run: pnpm build
 
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
         with:
           name: frontend-dist
           path: dist
@@ -43,7 +44,7 @@ jobs:
         run: node packages/mcp/scripts/check-tools.mjs docker run -i --rm kandle-mcp
 
   deploy:
-    needs: test
+    needs: [test, docker]
     if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment:

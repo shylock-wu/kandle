@@ -10,6 +10,8 @@ set -euo pipefail
 : "${SSH_KNOWN_HOSTS:?Set the SSH_KNOWN_HOSTS environment secret}"
 : "${GITHUB_SHA:?GITHUB_SHA is required}"
 
+DEPLOY_ROOT="${DEPLOY_ROOT%/}"
+
 if [[ ! "$SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]]; then
   echo "SSH_HOST must be a DNS name or IPv4 address" >&2
   exit 1
@@ -60,7 +62,8 @@ fi
 
 ssh_port=$((10#$SSH_PORT))
 ssh_target="$SSH_USER@$SSH_HOST"
-release_path="$DEPLOY_ROOT/releases/$GITHUB_SHA"
+release_target="releases/$GITHUB_SHA"
+release_path="$DEPLOY_ROOT/$release_target"
 site_url="${SITE_URL%/}"
 key_file="$RUNNER_TEMP/kandle_deploy_key"
 known_hosts_file="$RUNNER_TEMP/kandle_known_hosts"
@@ -80,25 +83,37 @@ ssh_options=(
 )
 
 remote_state=$(ssh "${ssh_options[@]}" "$ssh_target" \
-  "if [ -L '$DEPLOY_ROOT/current' ]; then readlink -f '$DEPLOY_ROOT/current'; elif [ -e '$DEPLOY_ROOT/current' ]; then printf other; fi")
+  "if [ -L '$DEPLOY_ROOT/current' ]; then readlink '$DEPLOY_ROOT/current'; elif [ -e '$DEPLOY_ROOT/current' ]; then printf other; fi")
 previous_target=""
 if [[ -n "$remote_state" && "$remote_state" != "other" ]]; then
-  release_prefix="$DEPLOY_ROOT/releases/"
-  remote_sha="${remote_state#"$release_prefix"}"
-  if [[ "$remote_state" != "$release_prefix"* || ! "$remote_sha" =~ ^[a-f0-9]{40}$ ]]; then
+  managed_target="${remote_state#"$DEPLOY_ROOT/"}"
+  if [[ ! "$managed_target" =~ ^releases/[a-f0-9]{40}$ ]]; then
     echo "The existing current symlink does not point to a managed release" >&2
     exit 1
   fi
-  previous_target="$remote_state"
+  previous_target="$managed_target"
 elif [[ "$remote_state" == "other" ]]; then
   echo "DEPLOY_ROOT/current exists and must be a symlink" >&2
   exit 1
 fi
 
-ssh "${ssh_options[@]}" "$ssh_target" "mkdir -p '$release_path'"
-tar -C dist -czf - . | ssh "${ssh_options[@]}" "$ssh_target" "tar -xzf - -C '$release_path'"
+tar -C dist -czf - . | ssh "${ssh_options[@]}" "$ssh_target" "
+  set -eu
+  umask 022
+  mkdir -p '$DEPLOY_ROOT/releases'
+  staging=\$(mktemp -d '$DEPLOY_ROOT/releases/.upload.XXXXXXXX')
+  trap 'rm -rf -- \"\$staging\"' EXIT
+  tar -xzf - -C \"\$staging\"
+  test -s \"\$staging/index.html\"
+  test -s \"\$staging/version.json\"
+  if [ -d '$release_path' ]; then
+    diff -qr '$release_path' \"\$staging\"
+  else
+    chmod 755 \"\$staging\"
+    mv -T \"\$staging\" '$release_path'
+  fi"
 ssh "${ssh_options[@]}" "$ssh_target" \
-  "ln -sfn '$release_path' '$DEPLOY_ROOT/current.next' && mv -Tf '$DEPLOY_ROOT/current.next' '$DEPLOY_ROOT/current'"
+  "ln -sfn '$release_target' '$DEPLOY_ROOT/current.next' && mv -Tf '$DEPLOY_ROOT/current.next' '$DEPLOY_ROOT/current'"
 
 rollback() {
   if [[ -n "$previous_target" ]]; then
