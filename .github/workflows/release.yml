@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   release:
+    if: github.repository == 'Kernel-Hunter/kandle'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +49,7 @@ jobs:
   # Kernel-Hunter's repo, which grants the io.github.Kernel-Hunter namespace.
   registry:
     needs: release
+    if: github.repository == 'Kernel-Hunter/kandle'
     runs-on: ubuntu-latest
     permissions:
       contents: read

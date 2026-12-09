@@ -21,6 +21,12 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+          retention-days: 5
+
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -34,3 +40,32 @@ jobs:
       - run: docker build -t kandle-mcp .
       - name: The image starts and lists the tools over stdio
         run: node packages/mcp/scripts/check-tools.mjs docker run -i --rm kandle-mcp
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    concurrency:
+      group: kandle-production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+
+      - name: Deploy static site
+        run: bash .github/scripts/deploy-static.sh
+        env:
+          SSH_HOST: ${{ vars.SSH_HOST }}
+          SSH_PORT: ${{ vars.SSH_PORT }}
+          SSH_USER: ${{ vars.SSH_USER }}
+          DEPLOY_ROOT: ${{ vars.DEPLOY_ROOT }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
