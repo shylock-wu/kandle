@@ -16,6 +16,7 @@ In the repository, create **Settings → Environments → production** and add t
 
 | Variable | Value |
 | --- | --- |
+| `DEPLOY_ENABLED` | Set to `true` after all deployment settings below are ready |
 | `SSH_HOST` | Server DNS name or IPv4 address |
 | `SSH_PORT` | SSH port, usually `22` |
 | `SSH_USER` | Dedicated deployment account |
@@ -33,6 +34,8 @@ Install the matching public key in the deployment account's `authorized_keys`. V
 
 ## Pull requests and deployment
 
-Protect `main` by requiring pull requests and the `CI / test` and `CI / docker` checks. The deployment job runs only after a commit reaches `main`. It does not run for pull requests or feature-branch pushes.
+Protect `main` by requiring pull requests and the `CI / test` and `CI / docker` checks. The deployment job runs for pushes to `main` and manual runs against `main`. It does not run for pull requests or feature-branch pushes.
 
-Once the environment variables, secrets, DNS, HTTPS and 1Panel document root are ready, merge a small change to `main` to trigger the first deployment. GitHub Actions shows the deployed URL on the `production` environment.
+Once the environment variables, secrets, DNS, HTTPS and 1Panel document root are ready, set `DEPLOY_ENABLED` to `true` and run the `CI` workflow manually against `main`, or wait for the next push to `main`. GitHub Actions shows the deployed URL on the `production` environment.
+
+The deploy job stays skipped until `DEPLOY_ENABLED` is set to `true`. Set it only after the other production values and secrets are in place.
